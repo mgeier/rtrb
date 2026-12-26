@@ -180,6 +180,7 @@ impl<T> RingBuffer<T> {
     }
 
     /// Wraps a position from the range `0 .. 2 * capacity` to `0 .. capacity`.
+    #[inline]
     fn collapse_position(&self, pos: usize) -> usize {
         debug_assert!(pos == 0 || pos < 2 * self.capacity);
         if pos < self.capacity {
@@ -214,6 +215,7 @@ impl<T> RingBuffer<T> {
     /// Increments a position by going one slot forward.
     ///
     /// This is more efficient than self.increment(..., 1).
+    #[inline]
     fn increment1(&self, pos: usize) -> usize {
         debug_assert_ne!(self.capacity, 0);
         debug_assert!(pos < 2 * self.capacity);
@@ -225,6 +227,7 @@ impl<T> RingBuffer<T> {
     }
 
     /// Returns the distance between two positions.
+    #[inline]
     fn distance(&self, a: usize, b: usize) -> usize {
         debug_assert!(a == 0 || a < 2 * self.capacity);
         debug_assert!(b == 0 || b < 2 * self.capacity);
@@ -487,17 +490,21 @@ impl<T> Producer<T> {
     ///
     /// This is a strict subset of the functionality implemented in `write_chunk_uninit()`.
     /// For performance, this special case is immplemented separately.
+    #[inline]
     fn next_tail(&self) -> Option<usize> {
         let tail = self.cached_tail.get();
+        let capacity = self.buffer.capacity;
 
         // Check if the queue is *possibly* full.
-        if self.buffer.distance(self.cached_head.get(), tail) == self.buffer.capacity {
+        // Since both head and tail are in `0 .. 2 * capacity`,
+        // `distance(head, tail) == capacity` iff `head.abs_diff(tail) == capacity`.
+        if self.cached_head.get().abs_diff(tail) == capacity {
             // Refresh the head ...
             let head = self.buffer.head.load(Ordering::Acquire);
             self.cached_head.set(head);
 
             // ... and check if it's *really* full.
-            if self.buffer.distance(head, tail) == self.buffer.capacity {
+            if head.abs_diff(tail) == capacity {
                 return None;
             }
         }
